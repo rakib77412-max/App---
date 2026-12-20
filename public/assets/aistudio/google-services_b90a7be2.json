@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "1006915909070",
+    "firebase_url": "https://tournament-bca4a-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "tournament-bca4a",
+    "storage_bucket": "tournament-bca4a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1006915909070:android:51ee97c035ea1fd860279f",
+        "android_client_info": {
+          "package_name": "com.aistudio.khelofreefire.rxvqzm"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1006915909070-6a10ejp2b3nniti5ltq7is3da8vnru9a.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAQRDH9_XRL4Qd4SspwfI5J7WTDbooeMAw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1006915909070-6a10ejp2b3nniti5ltq7is3da8vnru9a.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

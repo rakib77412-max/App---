@@ -1,0 +1,6 @@
+{
+  "name": "Khelo FreeFire",
+  "description": "Free Fire gaming tournament app with live matches, wallet, bKash/Nagad deposits & withdrawals, leaderboard, room ID/pass, and match chat.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

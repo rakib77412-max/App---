@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Khelo FreeFire</string>
+    <string name="marquee_announcement">জয়েন করুন এবং এডমিনকে ইনবক্স করে অপেক্ষা করবেন সমস্যার সমাধান পাবেন</string>
+    <string name="nav_play">Play</string>
+    <string name="nav_matches">My Matches</string>
+    <string name="nav_results">Results</string>
+    <string name="nav_profile">Profile</string>
+</resources>
