@@ -186,6 +186,13 @@ fun LoginScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
+            if (mode == AuthMode.SIGN_IN || mode == AuthMode.SIGN_UP) {
+                ContinueWithGoogleButton(onClick = onGoogleSignIn)
+                Spacer(modifier = Modifier.height(14.dp))
+                OrDivider()
+                Spacer(modifier = Modifier.height(14.dp))
+            }
+
             if (mode == AuthMode.SIGN_UP) {
                 LoginField(
                     value = fullName,
@@ -285,11 +292,6 @@ fun LoginScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(14.dp))
-                    OrDivider()
-                    Spacer(modifier = Modifier.height(14.dp))
-                    ContinueWithGoogleButton(onClick = onGoogleSignIn)
-
                     Spacer(modifier = Modifier.height(18.dp))
 
                     Row(
@@ -360,11 +362,6 @@ fun LoginScreen(
                             fontSize = 16.sp
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(14.dp))
-                    OrDivider()
-                    Spacer(modifier = Modifier.height(14.dp))
-                    ContinueWithGoogleButton(onClick = onGoogleSignIn)
 
                     Spacer(modifier = Modifier.height(16.dp))
 

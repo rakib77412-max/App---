@@ -1,14 +1,20 @@
 package com.example
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +81,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.JoinTournamentScreen
 import com.example.ui.screens.LeaderboardScreen
 import com.example.ui.screens.LoginScreen
+import com.example.ui.screens.MyMatchesScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RechargeScreen
 import com.example.ui.screens.TournamentsScreen
@@ -90,7 +97,9 @@ import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.buildDynamicThemeFromMap
+import com.example.util.AppNotificationHelper
 import com.example.util.GoogleSignInHelper
+import com.example.util.GoogleSignInResult
 import com.example.util.SafeImageLoaderInstaller
 import com.example.util.formatTk
 import kotlinx.coroutines.delay
@@ -132,6 +141,24 @@ private fun KheloFreeFireApp(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showAdminPanel by rememberSaveable { mutableStateOf(false) }
+
+    // Ensure Android notification channel exists and request POST_NOTIFICATIONS permission on launch
+    val notificationPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    LaunchedEffect(Unit) {
+        AppNotificationHelper.ensureChannel(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notificationPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     val canOpenAdmin = state.canAccessAdmin || state.showAdminOnLogin
     LaunchedEffect(canOpenAdmin, showAdminPanel, state.adminConfigLoaded) {
@@ -205,6 +232,7 @@ private fun KheloFreeFireApp(vm: AppViewModel) {
 
     val showBottomNav = state.currentScreen in setOf(
         AppScreen.HOME,
+        AppScreen.MY_MATCHES,
         AppScreen.TOURNAMENTS,
         AppScreen.WALLET,
         AppScreen.EARNINGS,
@@ -213,6 +241,7 @@ private fun KheloFreeFireApp(vm: AppViewModel) {
     )
 
     val (headerTitle, headerSubtitle, showBack) = when (state.currentScreen) {
+        AppScreen.MY_MATCHES -> Triple("My Matches", "Your joined tournaments", false)
         AppScreen.TOURNAMENTS -> Triple(state.selectedGameName.ifBlank { "Tournaments" }, "Select a match", true)
         AppScreen.JOIN -> Triple("Join Match", state.joinTournament?.name.orEmpty(), true)
         AppScreen.WALLET -> Triple("My Wallet", "Manage your balance", false)
@@ -282,11 +311,19 @@ private fun KheloFreeFireApp(vm: AppViewModel) {
                             onGoogleSignIn = {
                                 scope.launch {
                                     vm.clearAuthMessages()
-                                    GoogleSignInHelper.requestGoogleIdToken(context)
-                                        .onSuccess { idToken -> vm.signInWithGoogle(idToken) }
-                                        .onFailure { err ->
-                                            vm.setAuthError(err.message ?: "Google Sign-In failed.")
+                                    when (val res = GoogleSignInHelper.signIn(context)) {
+                                        is GoogleSignInResult.IdToken -> vm.signInWithGoogle(res.token)
+                                        is GoogleSignInResult.FirebaseSession -> {
+                                            vm.signInWithFirebaseGoogleSession(
+                                                session = res.session,
+                                                displayName = res.displayName,
+                                                photoUrl = res.photoUrl,
+                                                isNewUser = res.isNewUser
+                                            )
                                         }
+                                        is GoogleSignInResult.Cancelled -> Unit
+                                        is GoogleSignInResult.Error -> vm.setAuthError(res.message)
+                                    }
                                 }
                             },
                             showAdminPanelButton = state.showAdminOnLogin,
@@ -295,20 +332,23 @@ private fun KheloFreeFireApp(vm: AppViewModel) {
                     }
 
                     AppScreen.HOME -> {
-                        val myContests = remember(state.allTournaments, profile.joinedTournaments) {
-                            state.allTournaments.filter { it.id in profile.joinedTournaments }
-                        }
                         HomeScreen(
                             appName = state.settings.appName,
                             telegramHandle = state.settings.telegramHandle,
-                            telegramUrl = state.settings.telegramUrl,
                             promotions = state.promotions,
                             games = state.games,
-                            myContests = myContests,
                             isLoading = state.isLoadingHome,
+                            onGameClick = { game -> vm.openGameTournaments(game) }
+                        )
+                    }
+
+                    AppScreen.MY_MATCHES -> {
+                        val joinedMatches = remember(state.allTournaments, profile.joinedTournaments) {
+                            state.allTournaments.filter { it.id in profile.joinedTournaments }
+                        }
+                        MyMatchesScreen(
+                            joinedMatches = joinedMatches,
                             nowMs = nowMs,
-                            onRefresh = { vm.loadHomeData() },
-                            onGameClick = { game -> vm.openGameTournaments(game) },
                             onJoinClick = { t -> vm.openJoinScreen(t) },
                             onDetailsClick = { t -> vm.openMatchDetails(t) },
                             onIdPassClick = { t -> vm.openRoomIdPass(t) },

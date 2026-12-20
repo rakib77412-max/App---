@@ -17,6 +17,7 @@ import com.example.data.SessionStore
 import com.example.data.TournamentItem
 import com.example.data.TransactionItem
 import com.example.data.UserProfile
+import com.example.util.AppNotificationHelper
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,7 @@ import kotlinx.coroutines.launch
 enum class AppScreen {
     LOGIN,
     HOME,
+    MY_MATCHES,
     TOURNAMENTS,
     WALLET,
     EARNINGS,
@@ -142,6 +144,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<MainUiState> = _uiState.asStateFlow()
 
     private var chatPollingJob: Job? = null
+    private var notificationPollingJob: Job? = null
 
     init {
         bootstrap()
@@ -181,7 +184,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     loadHomeData()
-                    loadNotifications()
+                    loadNotifications(notifySystem = true)
+                    startNotificationPolling()
                     return@launch
                 } else {
                     sessionStore.clearSession()
@@ -254,7 +258,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         when (screen) {
-            AppScreen.HOME -> loadHomeData()
+            AppScreen.HOME, AppScreen.MY_MATCHES -> loadHomeData()
             AppScreen.WALLET, AppScreen.EARNINGS -> {
                 refreshUserProfile()
                 loadTransactions()
@@ -312,7 +316,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 loadHomeData()
-                loadNotifications()
+                loadNotifications(notifySystem = true)
+                startNotificationPolling()
             }.onFailure { err ->
                 _uiState.update { it.copy(isLoading = false, authError = err.message ?: "Login failed.") }
             }
@@ -345,7 +350,53 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 loadHomeData()
-                loadNotifications()
+                loadNotifications(notifySystem = true)
+                startNotificationPolling()
+                showToast("Signed in with Google!")
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        authError = err.message ?: "Google Sign-In failed."
+                    )
+                }
+            }
+        }
+    }
+
+    fun signInWithFirebaseGoogleSession(
+        session: AuthSession,
+        displayName: String,
+        photoUrl: String,
+        isNewUser: Boolean
+    ) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, authError = null, authSuccess = null) }
+            runCatching {
+                val bonus = _uiState.value.settings.signupBonus
+                val active = repo.registerExternalFirebaseSession(session, displayName, photoUrl, isNewUser, bonus)
+                sessionStore.saveSession(active, true)
+                val settings = runCatching { repo.fetchSettings() }.getOrDefault(_uiState.value.settings)
+                val profile = repo.fetchUserProfile(active.uid, active.email)
+                val adminCfg = repo.fetchAdminConfig()
+                Pair(Triple(active, settings, profile), adminCfg)
+            }.onSuccess { (triple, adminCfg) ->
+                val (active, settings, profile) = triple
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        session = active,
+                        settings = settings,
+                        userProfile = profile,
+                        adminConfigLoaded = true,
+                        adminSetupComplete = adminCfg.first,
+                        adminUid = adminCfg.second,
+                        currentScreen = AppScreen.HOME
+                    )
+                }
+                loadHomeData()
+                loadNotifications(notifySystem = true)
+                startNotificationPolling()
                 showToast("Signed in with Google!")
             }.onFailure { err ->
                 _uiState.update {
@@ -400,7 +451,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 loadHomeData()
-                loadNotifications()
+                loadNotifications(notifySystem = true)
+                startNotificationPolling()
                 showToast("Account created successfully!")
             }.onFailure { err ->
                 _uiState.update { it.copy(isLoading = false, authError = err.message ?: "Signup failed.") }
@@ -438,6 +490,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun logout() {
         viewModelScope.launch {
             stopChatPolling()
+            stopNotificationPolling()
             sessionStore.clearSession()
             repo.setAuthToken(null)
             _uiState.update {
@@ -547,7 +600,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun loadNotifications() {
+    fun loadNotifications(notifySystem: Boolean = false) {
         val profile = _uiState.value.userProfile ?: return
         viewModelScope.launch {
             runCatching {
@@ -559,8 +612,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         unreadNotifications = list.count { n -> n.isUnread }
                     )
                 }
+                if (notifySystem) {
+                    val alreadyNotified = sessionStore.loadNotifiedIds()
+                    val fresh = list.filter { n ->
+                        n.isUnread && n.id !in alreadyNotified
+                    }
+                    if (fresh.isNotEmpty()) {
+                        val ctx = getApplication<Application>().applicationContext
+                        fresh.take(5).forEach { n ->
+                            AppNotificationHelper.showNotification(
+                                context = ctx,
+                                notificationKey = n.id,
+                                title = n.title.ifBlank { "Khelo FreeFire Update" },
+                                body = n.message
+                            )
+                        }
+                        sessionStore.markNotifiedIds(fresh.map { it.id }.toSet())
+                    }
+                }
             }
         }
+    }
+
+    private fun startNotificationPolling() {
+        notificationPollingJob?.cancel()
+        notificationPollingJob = viewModelScope.launch {
+            while (isActive) {
+                delay(15_000L)
+                if (_uiState.value.session != null && _uiState.value.userProfile != null) {
+                    loadNotifications(notifySystem = true)
+                }
+            }
+        }
+    }
+
+    private fun stopNotificationPolling() {
+        notificationPollingJob?.cancel()
+        notificationPollingJob = null
     }
 
     // ==================== JOIN TOURNAMENT ====================

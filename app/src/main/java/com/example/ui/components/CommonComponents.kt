@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.EventAvailable
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Person
@@ -271,6 +272,7 @@ fun KheloBottomNav(
 ) {
     val tabs = listOf(
         NavTabSpec(AppScreen.HOME, "Play", Icons.Filled.SportsEsports, BottomNavPlayIcon, "nav_play"),
+        NavTabSpec(AppScreen.MY_MATCHES, "Matches", Icons.Filled.EventAvailable, BottomNavMatchesIcon, "nav_matches"),
         NavTabSpec(AppScreen.WALLET, "Wallet", Icons.Filled.AccountBalanceWallet, BottomNavMatchesIcon, "nav_wallet"),
         NavTabSpec(AppScreen.LEADERBOARD, "Results", Icons.Filled.EmojiEvents, BottomNavResultsIcon, "nav_results"),
         NavTabSpec(AppScreen.PROFILE, "Profile", Icons.Filled.Person, BottomNavProfileIcon, "nav_profile")
@@ -286,7 +288,7 @@ fun KheloBottomNav(
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .height(72.dp)
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -307,9 +309,9 @@ fun KheloBottomNav(
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(60.dp)
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(17.dp))
+                            .width(48.dp)
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(16.dp))
                             .background(if (isActive) BottomNavActivePill else Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
@@ -317,7 +319,7 @@ fun KheloBottomNav(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
                             tint = tab.iconColor,
-                            modifier = Modifier.size(23.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
@@ -325,7 +327,7 @@ fun KheloBottomNav(
                         text = tab.label,
                         fontFamily = PoppinsFontFamily,
                         fontWeight = if (isActive) FontWeight.Bold else FontWeight.SemiBold,
-                        fontSize = 11.sp,
+                        fontSize = 10.sp,
                         color = if (isActive) BottomNavActiveText else BottomNavInactiveText,
                         maxLines = 1
                     )

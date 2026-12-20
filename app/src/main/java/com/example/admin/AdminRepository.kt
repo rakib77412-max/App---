@@ -364,9 +364,13 @@ class AdminRepository {
         val now = System.currentTimeMillis()
         val arr = JSONArray()
         tagsCsv.split(",").map { it.trim() }.filter { it.isNotBlank() }.forEach { arr.put(it) }
+        val cleanName = item.name.trim()
+        val cleanRoomId = item.roomId.trim()
+        val cleanRoomPass = item.roomPassword.trim()
+
         val json = JSONObject()
             .put("gameId", item.gameId)
-            .put("name", item.name.trim())
+            .put("name", cleanName)
             .put("bannerUrl", item.bannerUrl.trim())
             .put("entryFee", item.entryFee)
             .put("prizePool", item.prizePool)
@@ -379,15 +383,58 @@ class AdminRepository {
             .put("tags", arr)
             .put("description", item.description.trim())
             .put("prizeDistribution", item.prizeDistribution.trim())
-            .put("roomId", item.roomId.trim())
-            .put("roomPassword", item.roomPassword.trim())
+            .put("roomId", cleanRoomId)
+            .put("roomPassword", cleanRoomPass)
             .put("showIdPass", item.showIdPass)
             .put("updatedAt", now)
+
         if (item.id.isBlank()) {
             json.put("createdAt", now)
             postJson("tournaments", json)
+
+            // Automatically send global notification to all users about the new tournament
+            val entryText = if (item.entryFee > 0) "৳${item.entryFee.toInt()}" else "FREE"
+            runCatching {
+                postJson(
+                    "notifications",
+                    JSONObject()
+                        .put("title", "নতুন টুর্নামেন্ট যুক্ত হয়েছে! 🎮")
+                        .put("message", "$cleanName • প্রাইজ: ৳${item.prizePool.toInt()} • এন্ট্রি: $entryText")
+                        .put("timestamp", now)
+                        .put("type", "new_tournament")
+                )
+            }
         } else {
+            val prevObj = runCatching { parseObj(getRaw("tournaments/${item.id}")) }.getOrNull()
+            val prevRoomId = prevObj?.optString("roomId", "")?.takeUnless { it == "null" }.orEmpty().trim()
+            val prevRoomPass = prevObj?.optString("roomPassword", "")?.takeUnless { it == "null" }.orEmpty().trim()
+            val prevShow = prevObj?.optBoolean("showIdPass", false) ?: false
+
             patchJson("tournaments/${item.id}", json)
+
+            val hasCredentials = cleanRoomId.isNotBlank() || cleanRoomPass.isNotBlank()
+            val credentialsChanged = cleanRoomId != prevRoomId || cleanRoomPass != prevRoomPass
+            val newlyRevealed = item.showIdPass && !prevShow
+            if (hasCredentials && (credentialsChanged || newlyRevealed)) {
+                val regPlayers = prevObj?.optJSONObject("registeredPlayers")
+                if (regPlayers != null) {
+                    val notifTitle = "রুম আইডি ও পাসওয়ার্ড প্রস্তুত! 🔑"
+                    val notifMsg = "$cleanName — Room ID: ${cleanRoomId.ifBlank { "-" }} | Pass: ${cleanRoomPass.ifBlank { "-" }}"
+                    regPlayers.keys().forEach { playerUid ->
+                        runCatching {
+                            postJson(
+                                "users/$playerUid/notifications",
+                                JSONObject()
+                                    .put("title", notifTitle)
+                                    .put("message", notifMsg)
+                                    .put("timestamp", now)
+                                    .put("type", "room_id_pass")
+                                    .put("tournamentId", item.id)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 

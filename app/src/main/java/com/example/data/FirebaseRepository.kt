@@ -365,6 +365,50 @@ class FirebaseRepository {
         session
     }
 
+    suspend fun registerExternalFirebaseSession(
+        session: AuthSession,
+        displayName: String,
+        photoUrl: String,
+        isNewUser: Boolean,
+        signupBonus: Double
+    ): AuthSession = withContext(Dispatchers.IO) {
+        currentToken = session.idToken
+        val existing = runCatching { getJson("users/${session.uid}") }.getOrDefault("null")
+        if (isNewUser || existing == "null" || existing.isBlank()) {
+            val now = System.currentTimeMillis()
+            val newProfile = JSONObject()
+                .put("uid", session.uid)
+                .put("displayName", displayName.ifBlank { session.email.substringBefore("@").ifBlank { "Player" } })
+                .put("email", session.email)
+                .put("photoURL", photoUrl)
+                .put("mobile", "")
+                .put("depositBalance", 0.0)
+                .put("winningCash", 0.0)
+                .put("bonusCash", signupBonus)
+                .put("totalMatches", 0)
+                .put("wonMatches", 0)
+                .put("totalEarnings", 0.0)
+                .put("referralEarnings", 0.0)
+                .put("createdAt", now)
+                .put("lastLogin", now)
+                .put("lastCheckedNotifications", now)
+                .put("referralCode", generateReferralCode())
+                .put("status", "active")
+                .put("isAdmin", false)
+            putJson("users/${session.uid}", newProfile)
+            if (signupBonus > 0.0) {
+                recordTransaction(session.uid, "signup_bonus", signupBonus, "Welcome Bonus")
+            }
+        } else {
+            runCatching {
+                val patch = JSONObject().put("lastLogin", System.currentTimeMillis())
+                if (photoUrl.isNotBlank()) patch.put("photoURL", photoUrl)
+                patchJson("users/${session.uid}", patch)
+            }
+        }
+        session
+    }
+
     /**
      * Checks whether the first admin ID has already been configured.
      * Returns Pair(setupComplete, adminUid).
