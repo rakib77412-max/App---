@@ -91,6 +91,11 @@ jobs:
             "${{ steps.validate.outputs.size_bytes }}" \
             "$DIRECT_URL")
 
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes || true
+            git push origin --delete "$TAG" || true
+          fi
+
           gh release create "$TAG" rakib-khelo.apk \
             --latest \
             --title "$TITLE" \
