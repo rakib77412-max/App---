@@ -66,11 +66,11 @@ jobs:
             echo "ERROR: $SRC_APK was not generated." >&2
             exit 1
           fi
-          cp "$SRC_APK" app-debug.apk
-          unzip -tq app-debug.apk
-          ACTUAL_SHA=$(sha256sum app-debug.apk | awk '{print $1}')
-          APK_BYTES=$(stat -c%s app-debug.apk)
-          APK_SIZE_HR=$(du -h app-debug.apk | awk '{print $1}')
+          cp "$SRC_APK" rakib-khelo.apk
+          unzip -tq rakib-khelo.apk
+          ACTUAL_SHA=$(sha256sum rakib-khelo.apk | awk '{print $1}')
+          APK_BYTES=$(stat -c%s rakib-khelo.apk)
+          APK_SIZE_HR=$(du -h rakib-khelo.apk | awk '{print $1}')
           echo "sha256=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
           echo "size_bytes=$APK_BYTES" >> "$GITHUB_OUTPUT"
           echo "size_hr=$APK_SIZE_HR" >> "$GITHUB_OUTPUT"
@@ -81,17 +81,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          TITLE="Khelo FreeFire v1.3 (Build #${{ github.run_number }})"
+          TITLE="Khelo FreeFire v1.3 (Rakib APK #${{ github.run_number }})"
           RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/${TAG}"
-          DIRECT_URL="https://github.com/${{ github.repository }}/releases/latest/download/app-debug.apk"
+          DIRECT_URL="https://github.com/${{ github.repository }}/releases/latest/download/rakib-khelo.apk"
 
-          RELEASE_NOTES=$(printf "Fresh Android debug APK built from the latest pushed source code.\n\n- **SHA-256:** \`%s\`\n- **Size:** %s (%s bytes)\n- **Direct Download:** %s\n" \
+          RELEASE_NOTES=$(printf "Fresh Android debug APK built from the latest pushed source code.\n\n- **APK Name:** \`rakib-khelo.apk\`\n- **SHA-256:** \`%s\`\n- **Size:** %s (%s bytes)\n- **Direct Download:** %s\n" \
             "${{ steps.validate.outputs.sha256 }}" \
             "${{ steps.validate.outputs.size_hr }}" \
             "${{ steps.validate.outputs.size_bytes }}" \
             "$DIRECT_URL")
 
-          gh release create "$TAG" app-debug.apk \
+          gh release create "$TAG" rakib-khelo.apk \
             --latest \
             --title "$TITLE" \
             --notes "$RELEASE_NOTES"
