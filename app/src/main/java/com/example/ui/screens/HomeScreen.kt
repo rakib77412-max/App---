@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -100,13 +101,20 @@ fun HomeScreen(
                     }
                 }
 
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White)
+                ) {
                     HorizontalPager(
                         state = pagerState,
+                        pageSpacing = 12.dp,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(220.dp)
-                            .background(Color.White)
+                            .padding(horizontal = 14.dp)
+                            .padding(top = 10.dp, bottom = if (promotions.size > 1) 4.dp else 10.dp)
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(10.dp))
                             .testTag("promo_banner_pager")
                     ) { page ->
                         val promo = promotions[page]
@@ -116,6 +124,7 @@ fun HomeScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .fillMaxSize()
+                                .clip(RoundedCornerShape(10.dp))
                                 .clickable(enabled = promo.link.isNotBlank()) {
                                     runCatching {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(promo.link)))

@@ -900,19 +900,35 @@ class FirebaseRepository {
 
     // ==================== NOTIFICATIONS ====================
 
-    suspend fun fetchNotifications(uid: String, lastChecked: Long): List<NotificationItem> {
+    suspend fun fetchNotifications(
+        uid: String,
+        lastChecked: Long,
+        joinedTournamentIds: Set<String> = emptySet()
+    ): List<NotificationItem> {
         val items = mutableListOf<NotificationItem>()
         try {
             val globalBody = getJson("notifications")
             if (globalBody != "null" && globalBody.isNotBlank()) {
-                parseNotificationsInto(JSONObject(globalBody), lastChecked, items)
+                parseNotificationsInto(
+                    obj = JSONObject(globalBody),
+                    lastChecked = lastChecked,
+                    isPersonal = false,
+                    joinedTournamentIds = joinedTournamentIds,
+                    out = items
+                )
             }
         } catch (_: Exception) {
         }
         try {
             val userBody = getJson("users/$uid/notifications")
             if (userBody != "null" && userBody.isNotBlank()) {
-                parseNotificationsInto(JSONObject(userBody), lastChecked, items)
+                parseNotificationsInto(
+                    obj = JSONObject(userBody),
+                    lastChecked = lastChecked,
+                    isPersonal = true,
+                    joinedTournamentIds = joinedTournamentIds,
+                    out = items
+                )
             }
         } catch (_: Exception) {
         }
@@ -922,18 +938,33 @@ class FirebaseRepository {
     private fun parseNotificationsInto(
         obj: JSONObject,
         lastChecked: Long,
+        isPersonal: Boolean,
+        joinedTournamentIds: Set<String>,
         out: MutableList<NotificationItem>
     ) {
         val keys = obj.keys()
         while (keys.hasNext()) {
             val id = keys.next()
             val n = obj.optJSONObject(id) ?: continue
+            val type = n.optString("type", "")
+            val tournamentId = n.optString("tournamentId", "")
+            val title = n.optString("title", "Notification")
+            val message = n.optString("message", "")
+            val isRoomCredentialAlert = type.equals("room_id_pass", ignoreCase = true) ||
+                (message.contains("room id", ignoreCase = true) && message.contains("pass", ignoreCase = true))
+
+            // Strict privacy: never expose Room ID/Password notifications globally or to non-joined players
+            if (!isPersonal && isRoomCredentialAlert) continue
+            if (isPersonal && isRoomCredentialAlert && tournamentId.isNotBlank() && tournamentId !in joinedTournamentIds) {
+                continue
+            }
+
             val ts = n.optLong("timestamp", 0L)
             out.add(
                 NotificationItem(
                     id = id,
-                    title = n.optString("title", "Notification"),
-                    message = n.optString("message", ""),
+                    title = title,
+                    message = message,
                     imageUrl = n.optString("imageUrl", ""),
                     timestamp = ts,
                     isUnread = ts > lastChecked

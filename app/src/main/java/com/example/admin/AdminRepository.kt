@@ -413,9 +413,10 @@ class AdminRepository {
             patchJson("tournaments/${item.id}", json)
 
             val hasCredentials = cleanRoomId.isNotBlank() || cleanRoomPass.isNotBlank()
+            val isVisibleToPlayers = item.showIdPass || item.status.equals("ongoing", ignoreCase = true)
             val credentialsChanged = cleanRoomId != prevRoomId || cleanRoomPass != prevRoomPass
             val newlyRevealed = item.showIdPass && !prevShow
-            if (hasCredentials && (credentialsChanged || newlyRevealed)) {
+            if (hasCredentials && isVisibleToPlayers && (credentialsChanged || newlyRevealed)) {
                 val regPlayers = prevObj?.optJSONObject("registeredPlayers")
                 if (regPlayers != null) {
                     val notifTitle = "রুম আইডি ও পাসওয়ার্ড প্রস্তুত! 🔑"

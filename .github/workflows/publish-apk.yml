@@ -81,7 +81,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          TITLE="Khelo FreeFire v1.1 (Build #${{ github.run_number }})"
+          TITLE="Khelo FreeFire v1.2 (Build #${{ github.run_number }})"
           RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/${TAG}"
           DIRECT_URL="https://github.com/${{ github.repository }}/releases/latest/download/app-debug.apk"
 

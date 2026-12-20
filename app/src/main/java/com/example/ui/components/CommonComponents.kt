@@ -377,18 +377,18 @@ fun TournamentCard(
         shadowElevation = 2.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 16:9 Banner image
-            AsyncImage(
-                model = tournament.bannerUrl.ifBlank { R.drawable.img_game_ff_thumb },
-                placeholder = painterResource(R.drawable.img_game_ff_thumb),
-                error = painterResource(R.drawable.img_game_ff_thumb),
-                contentDescription = tournament.name,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .background(PrimaryBg)
-            )
+            // Never show banner image on joined matches, and never require/force a placeholder image
+            if (!isJoined && tournament.bannerUrl.isNotBlank()) {
+                AsyncImage(
+                    model = tournament.bannerUrl,
+                    contentDescription = tournament.name,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .background(PrimaryBg)
+                )
+            }
 
             Column(modifier = Modifier.padding(14.dp)) {
                 // Header: tags + timer
@@ -565,7 +565,7 @@ fun TournamentCard(
                         ) {
                             Icon(Icons.Filled.Key, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Room ID", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text("ID & Pass", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                         }
                         IconButton(
                             onClick = onChatClick,

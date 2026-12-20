@@ -3,12 +3,15 @@ package com.example.util
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import java.security.MessageDigest
 import com.example.data.AuthSession
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -104,7 +107,10 @@ object GoogleSignInHelper {
                 msg.contains("developer") ||
                 msg.contains("sha") ||
                 msg.contains("configured") ||
-                msg.contains("certificate")
+                msg.contains("certificate") ||
+                msg.contains("not authorized") ||
+                msg.contains("12500") ||
+                msg.contains("12501")
             if (isConfigErr) {
                 GoogleSignInResult.Error("config_error")
             } else {
@@ -167,7 +173,7 @@ object GoogleSignInHelper {
                             }
                             .addOnFailureListener { err ->
                                 if (cont.isActive) {
-                                    cont.resume(GoogleSignInResult.Error(formatFriendlyError(err.message)))
+                                    cont.resume(GoogleSignInResult.Error(formatFriendlyError(activity, err.message)))
                                 }
                             }
                     }
@@ -178,31 +184,60 @@ object GoogleSignInHelper {
                         ) {
                             if (cont.isActive) cont.resume(GoogleSignInResult.Cancelled)
                         } else {
-                            if (cont.isActive) cont.resume(GoogleSignInResult.Error(formatFriendlyError(raw)))
+                            if (cont.isActive) cont.resume(GoogleSignInResult.Error(formatFriendlyError(activity, raw)))
                         }
                     }
             } catch (e: Exception) {
                 if (cont.isActive) {
-                    cont.resume(GoogleSignInResult.Error(formatFriendlyError(e.message)))
+                    cont.resume(GoogleSignInResult.Error(formatFriendlyError(activity, e.message)))
                 }
             }
         }
     }
 
-    private fun formatFriendlyError(raw: String?): String {
+    private fun formatFriendlyError(context: Context, raw: String?): String {
         val msg = raw.orEmpty()
         val lower = msg.lowercase()
         return if (
             lower.contains("package certificate hash") ||
+            lower.contains("cert") ||
             lower.contains("developer_error") ||
             lower.contains("28444") ||
             lower.contains("sha") ||
-            lower.contains("unauthorized")
+            lower.contains("unauthorized") ||
+            lower.contains("not authorized") ||
+            lower.contains("not configured") ||
+            lower.contains("12500")
         ) {
-            "Google Sign-In চালু করতে Firebase Console → Project Settings → Android App-এ এই SHA-1 fingerprint যোগ করুন:\n$DEBUG_SHA1\n(এখন Email/Password দিয়ে সরাসরি লগইন করতে পারবেন।)"
+            val sha1 = getInstalledApkSha1(context) ?: DEBUG_SHA1
+            "Google Sign-In চালু করতে Firebase Console → Project Settings → Android App (${context.packageName})-এ এই SHA-1 যোগ করুন:\n$sha1\n(যোগ করার পর নতুন google-services.json দিন। এখন Email/Password দিয়ে লগইন করতে পারবেন।)"
         } else {
             msg.ifBlank { "Google Sign-In সম্পন্ন হয়নি। অনুগ্রহ করে Email/Password দিয়ে চেষ্টা করুন।" }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledApkSha1(context: Context): String? {
+        return runCatching {
+            val pm = context.packageManager
+            val pkg = context.packageName
+            val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signingInfo = info.signingInfo ?: return null
+                val sigs = if (signingInfo.hasMultipleSigners()) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo.signingCertificateHistory
+                }
+                sigs?.firstOrNull()?.toByteArray()
+            } else {
+                val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
+                info.signatures?.firstOrNull()?.toByteArray()
+            } ?: return null
+
+            val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+            digest.joinToString(":") { "%02X".format(it) }
+        }.getOrNull()
     }
 
     private fun resolveWebClientId(context: Context): String {

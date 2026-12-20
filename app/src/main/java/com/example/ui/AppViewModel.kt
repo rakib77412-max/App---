@@ -604,7 +604,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val profile = _uiState.value.userProfile ?: return
         viewModelScope.launch {
             runCatching {
-                repo.fetchNotifications(profile.uid, profile.lastCheckedNotifications)
+                repo.fetchNotifications(
+                    uid = profile.uid,
+                    lastChecked = profile.lastCheckedNotifications,
+                    joinedTournamentIds = profile.joinedTournaments
+                )
             }.onSuccess { list ->
                 _uiState.update {
                     it.copy(
@@ -787,6 +791,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openRoomIdPass(tournament: TournamentItem) {
+        val isJoined = tournament.id in (_uiState.value.userProfile?.joinedTournaments ?: emptySet())
+        if (!isJoined) {
+            showToast("শুধুমাত্র এই ম্যাচে জয়েন করা প্লেয়াররাই Room ID ও Password দেখতে পারবে।", isError = true)
+            return
+        }
         _uiState.update { it.copy(activeModal = ActiveModal.ROOM_ID_PASS, modalTournament = tournament) }
         viewModelScope.launch {
             runCatching { repo.fetchTournament(tournament.id) }.onSuccess { fresh ->

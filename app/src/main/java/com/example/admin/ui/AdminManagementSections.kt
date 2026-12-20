@@ -511,7 +511,7 @@ private fun TournamentFormDialog(
                 }
                 AdminTextField(map, { map = it }, "Map (e.g. Bermuda)")
                 AdminTextField(tags, { tags = it }, "Tags (comma separated)")
-                AdminTextField(bannerUrl, { bannerUrl = it }, "Banner Image URL")
+                AdminTextField(bannerUrl, { bannerUrl = it }, "Banner Image URL (Optional)")
                 AdminTextField(desc, { desc = it }, "Description / Rules", singleLine = false, maxLines = 3)
                 HorizontalDivider(color = AdminBorder)
                 Text("Room Credentials", color = AdminAccent, fontWeight = FontWeight.Bold, fontSize = 12.sp)

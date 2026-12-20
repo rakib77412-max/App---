@@ -501,7 +501,11 @@ private fun KheloFreeFireApp(vm: AppViewModel) {
             }
             ActiveModal.ROOM_ID_PASS -> {
                 state.modalTournament?.let { t ->
-                    RoomIdPassModal(tournament = t, onDismiss = { vm.dismissModal() })
+                    RoomIdPassModal(
+                        tournament = t,
+                        isJoined = t.id in profile.joinedTournaments,
+                        onDismiss = { vm.dismissModal() }
+                    )
                 }
             }
             ActiveModal.NOTIFICATIONS -> {
