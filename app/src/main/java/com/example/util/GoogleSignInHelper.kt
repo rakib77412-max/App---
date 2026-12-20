@@ -10,6 +10,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.data.AuthSession
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException
@@ -32,24 +33,57 @@ sealed class GoogleSignInResult {
 }
 
 /**
- * Helper to launch Google Sign-In via Jetpack Credential Manager first,
- * with automatic Firebase Auth Web OAuth fallback when Play Services/SHA-1 isn't configured yet.
+ * Launches Google Sign-In via Credential Manager (GetSignInWithGoogleOption -> GetGoogleIdOption),
+ * with Firebase Auth Web OAuth fallback and clear error messaging when SHA-1 is not yet added.
  */
 object GoogleSignInHelper {
     private const val WEB_CLIENT_ID =
         "1006915909070-6a10ejp2b3nniti5ltq7is3da8vnru9a.apps.googleusercontent.com"
 
+    const val DEBUG_SHA1 = "D8:9A:C5:D4:7F:06:15:2B:C7:50:B0:54:AA:40:0C:52:88:D3:1F:12"
+
     suspend fun signIn(context: Context): GoogleSignInResult {
         val activity = context.findActivity()
-            ?: return GoogleSignInResult.Error("Unable to open Google Sign-In screen.")
+            ?: return GoogleSignInResult.Error("Google Sign-In স্ক্রিন খোলা যায়নি।")
 
         val clientId = resolveWebClientId(context)
         val credentialManager = CredentialManager.create(activity)
-        val option = GetSignInWithGoogleOption.Builder(clientId).build()
-        val request = GetCredentialRequest.Builder()
-            .addCredentialOption(option)
+
+        // 1) Try native Sign in with Google dialog
+        val signInWithGoogleReq = GetCredentialRequest.Builder()
+            .addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build())
             .build()
 
+        when (val first = tryCredentialRequest(credentialManager, activity, signInWithGoogleReq)) {
+            is GoogleSignInResult.IdToken -> return first
+            is GoogleSignInResult.Cancelled -> return GoogleSignInResult.Cancelled
+            else -> Unit
+        }
+
+        // 2) Try Google One-Tap (GetGoogleIdOption)
+        val oneTapOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(clientId)
+            .build()
+        val oneTapReq = GetCredentialRequest.Builder()
+            .addCredentialOption(oneTapOption)
+            .build()
+
+        when (val second = tryCredentialRequest(credentialManager, activity, oneTapReq)) {
+            is GoogleSignInResult.IdToken -> return second
+            is GoogleSignInResult.Cancelled -> return GoogleSignInResult.Cancelled
+            else -> Unit
+        }
+
+        // 3) Fallback to Firebase Auth Web OAuth provider
+        return fallbackFirebaseWebGoogleSignIn(activity)
+    }
+
+    private suspend fun tryCredentialRequest(
+        credentialManager: CredentialManager,
+        activity: Activity,
+        request: GetCredentialRequest
+    ): GoogleSignInResult {
         return try {
             val response = credentialManager.getCredential(
                 request = request,
@@ -62,38 +96,31 @@ object GoogleSignInHelper {
                 val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
                 GoogleSignInResult.IdToken(googleCred.idToken)
             } else {
-                fallbackFirebaseWebGoogleSignIn(activity)
+                GoogleSignInResult.Error("Unexpected credential type.")
             }
         } catch (e: GetCredentialCancellationException) {
             val msg = e.errorMessage?.toString().orEmpty().lowercase()
-            val isConfigError = msg.contains("28444") ||
+            val isConfigErr = msg.contains("28444") ||
                 msg.contains("developer") ||
                 msg.contains("sha") ||
                 msg.contains("configured") ||
-                msg.contains("16") ||
-                msg.contains("cannot find a matching credential")
-            if (isConfigError) {
-                fallbackFirebaseWebGoogleSignIn(activity)
+                msg.contains("certificate")
+            if (isConfigErr) {
+                GoogleSignInResult.Error("config_error")
             } else {
-                // On unconfigured SHA-1 builds Play Services often returns a generic cancellation;
-                // stay silent instead of showing a misleading red error banner.
                 GoogleSignInResult.Cancelled
             }
         } catch (_: NoCredentialException) {
-            fallbackFirebaseWebGoogleSignIn(activity)
+            GoogleSignInResult.Error("no_credential")
         } catch (_: GoogleIdTokenParsingException) {
-            fallbackFirebaseWebGoogleSignIn(activity)
+            GoogleSignInResult.Error("parse_error")
         } catch (_: GetCredentialException) {
-            fallbackFirebaseWebGoogleSignIn(activity)
+            GoogleSignInResult.Error("credential_error")
         } catch (e: Exception) {
             GoogleSignInResult.Error(e.message ?: "Google Sign-In failed.")
         }
     }
 
-    /**
-     * Web OAuth fallback through Firebase Auth (uses authDomain in google-services.json),
-     * working even when the Android SHA-1 fingerprint hasn't been added yet.
-     */
     private suspend fun fallbackFirebaseWebGoogleSignIn(activity: Activity): GoogleSignInResult {
         return suspendCancellableCoroutine { cont ->
             try {
@@ -106,7 +133,9 @@ object GoogleSignInHelper {
                     .addOnSuccessListener { result ->
                         val user = result.user
                         if (user == null) {
-                            if (cont.isActive) cont.resume(GoogleSignInResult.Error("Google sign-in returned no user."))
+                            if (cont.isActive) {
+                                cont.resume(GoogleSignInResult.Error("Google অ্যাকাউন্টের তথ্য পাওয়া যায়নি।"))
+                            }
                             return@addOnSuccessListener
                         }
                         val isNew = result.additionalUserInfo?.isNewUser ?: false
@@ -114,7 +143,9 @@ object GoogleSignInHelper {
                             .addOnSuccessListener { tokenRes ->
                                 val idToken = tokenRes.token.orEmpty()
                                 if (idToken.isBlank()) {
-                                    if (cont.isActive) cont.resume(GoogleSignInResult.Error("Failed to retrieve auth token."))
+                                    if (cont.isActive) {
+                                        cont.resume(GoogleSignInResult.Error("লগইন টোকেন পাওয়া যায়নি।"))
+                                    }
                                 } else {
                                     val session = AuthSession(
                                         idToken = idToken,
@@ -135,22 +166,42 @@ object GoogleSignInHelper {
                                 }
                             }
                             .addOnFailureListener { err ->
-                                if (cont.isActive) cont.resume(GoogleSignInResult.Error(err.message ?: "Token error."))
+                                if (cont.isActive) {
+                                    cont.resume(GoogleSignInResult.Error(formatFriendlyError(err.message)))
+                                }
                             }
                     }
                     .addOnFailureListener { err ->
-                        val msg = err.message.orEmpty()
-                        if (msg.contains("canceled", ignoreCase = true) ||
-                            msg.contains("cancelled", ignoreCase = true)
+                        val raw = err.message.orEmpty()
+                        if (raw.contains("canceled", ignoreCase = true) ||
+                            raw.contains("cancelled", ignoreCase = true)
                         ) {
                             if (cont.isActive) cont.resume(GoogleSignInResult.Cancelled)
                         } else {
-                            if (cont.isActive) cont.resume(GoogleSignInResult.Error(msg.ifBlank { "Google Sign-In failed." }))
+                            if (cont.isActive) cont.resume(GoogleSignInResult.Error(formatFriendlyError(raw)))
                         }
                     }
             } catch (e: Exception) {
-                if (cont.isActive) cont.resume(GoogleSignInResult.Error(e.message ?: "Google Sign-In unavailable."))
+                if (cont.isActive) {
+                    cont.resume(GoogleSignInResult.Error(formatFriendlyError(e.message)))
+                }
             }
+        }
+    }
+
+    private fun formatFriendlyError(raw: String?): String {
+        val msg = raw.orEmpty()
+        val lower = msg.lowercase()
+        return if (
+            lower.contains("package certificate hash") ||
+            lower.contains("developer_error") ||
+            lower.contains("28444") ||
+            lower.contains("sha") ||
+            lower.contains("unauthorized")
+        ) {
+            "Google Sign-In চালু করতে Firebase Console → Project Settings → Android App-এ এই SHA-1 fingerprint যোগ করুন:\n$DEBUG_SHA1\n(এখন Email/Password দিয়ে সরাসরি লগইন করতে পারবেন।)"
+        } else {
+            msg.ifBlank { "Google Sign-In সম্পন্ন হয়নি। অনুগ্রহ করে Email/Password দিয়ে চেষ্টা করুন।" }
         }
     }
 

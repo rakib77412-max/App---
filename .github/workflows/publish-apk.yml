@@ -6,7 +6,12 @@ on:
       - main
       - master
     paths:
-      - apk-distribution/app-debug.apk
+      - app/**
+      - gradle/**
+      - build.gradle.kts
+      - settings.gradle.kts
+      - apk-distribution/**
+      - .github/workflows/publish-apk.yml
   workflow_dispatch:
 
 permissions:
@@ -20,46 +25,55 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Validate APK and checksum
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses || true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore \
+                -storepass android -alias androiddebugkey -keypass android \
+                -keyalg RSA -keysize 2048 -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Build latest Debug APK from pushed source
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Prepare release asset and checksum
         id: validate
         run: |
-          APK_PATH="apk-distribution/app-debug.apk"
-          SUM_PATH="apk-distribution/app-debug.apk.sha256"
-
-          if [ ! -f "$APK_PATH" ]; then
-            echo "ERROR: $APK_PATH not found." >&2
+          SRC_APK="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -s "$SRC_APK" ]; then
+            echo "ERROR: $SRC_APK was not generated." >&2
             exit 1
           fi
-
-          if [ ! -s "$APK_PATH" ]; then
-            echo "ERROR: $APK_PATH is empty." >&2
-            exit 1
-          fi
-
-          if [ ! -f "$SUM_PATH" ]; then
-            echo "ERROR: $SUM_PATH not found." >&2
-            exit 1
-          fi
-
-          EXPECTED_SHA=$(awk '{print $1}' "$SUM_PATH")
-          ACTUAL_SHA=$(sha256sum "$APK_PATH" | awk '{print $1}')
-
-          if [ -z "$EXPECTED_SHA" ] || [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
-            echo "ERROR: SHA-256 mismatch! Expected: $EXPECTED_SHA, Actual: $ACTUAL_SHA" >&2
-            exit 1
-          fi
-
-          unzip -tq "$APK_PATH"
-
-          APK_BYTES=$(stat -c%s "$APK_PATH")
-          APK_SIZE_HR=$(du -h "$APK_PATH" | awk '{print $1}')
-
+          cp "$SRC_APK" app-debug.apk
+          unzip -tq app-debug.apk
+          ACTUAL_SHA=$(sha256sum app-debug.apk | awk '{print $1}')
+          APK_BYTES=$(stat -c%s app-debug.apk)
+          APK_SIZE_HR=$(du -h app-debug.apk | awk '{print $1}')
           echo "sha256=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
           echo "size_bytes=$APK_BYTES" >> "$GITHUB_OUTPUT"
           echo "size_hr=$APK_SIZE_HR" >> "$GITHUB_OUTPUT"
-
-      - name: Copy APK to exact asset filename
-        run: cp apk-distribution/app-debug.apk app-debug.apk
 
       - name: Publish GitHub Release
         id: release
@@ -67,11 +81,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="debug-apk-build-${{ github.run_number }}-${{ github.run_attempt }}"
-          TITLE="Debug APK Build #${{ github.run_number }} (Attempt ${{ github.run_attempt }})"
+          TITLE="Khelo FreeFire v1.1 (Build #${{ github.run_number }})"
           RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/${TAG}"
           DIRECT_URL="https://github.com/${{ github.repository }}/releases/latest/download/app-debug.apk"
 
-          RELEASE_NOTES=$(printf "Pre-compiled Android debug APK built inside Google AI Studio.\n\n- **SHA-256:** \`%s\`\n- **Size:** %s (%s bytes)\n- **Direct Download:** %s\n" \
+          RELEASE_NOTES=$(printf "Fresh Android debug APK built from the latest pushed source code.\n\n- **SHA-256:** \`%s\`\n- **Size:** %s (%s bytes)\n- **Direct Download:** %s\n" \
             "${{ steps.validate.outputs.sha256 }}" \
             "${{ steps.validate.outputs.size_hr }}" \
             "${{ steps.validate.outputs.size_bytes }}" \
@@ -96,4 +110,9 @@ jobs:
             echo "- **SHA-256:** \`${{ steps.validate.outputs.sha256 }}\`"
             echo "- **Release Page:** ${{ steps.release.outputs.release_url }}"
             echo "- **Direct Latest APK Download:** ${{ steps.release.outputs.direct_url }}"
+            echo ""
+            echo "### Firebase SHA-1 Fingerprint"
+            echo '```'
+            keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
+            echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
