@@ -282,7 +282,7 @@ fun ProfileScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         Text(
-            text = "Khelo FreeFire  •  v1.2.0",
+            text = "Khelo FreeFire  •  v1.3.0",
             fontFamily = PoppinsFontFamily,
             fontSize = 11.sp,
             color = TextSecondary,
